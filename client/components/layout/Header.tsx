@@ -78,9 +78,20 @@ export function Header() {
 
             <Link
               href="/"
-              className="font-display text-2xl font-light tracking-tight lg:absolute lg:left-1/2 lg:-translate-x-1/2"
+              className="group flex items-center gap-2.5 transition-opacity hover:opacity-90 lg:absolute lg:left-1/2 lg:-translate-x-1/2"
+              aria-label="Uma Enterprises Home"
             >
-              Maison
+              <span className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-sm bg-foreground text-background font-brand font-bold text-xs sm:text-sm tracking-wider shadow-xs transition-transform group-hover:scale-105">
+                UE
+              </span>
+              <span className="flex flex-col text-left">
+                <span className="font-brand text-base sm:text-xl font-bold tracking-[0.14em] uppercase text-foreground leading-tight">
+                  Uma
+                </span>
+                <span className="text-[8px] sm:text-[9px] font-sans font-medium tracking-[0.28em] uppercase text-muted-foreground leading-none">
+                  Enterprises
+                </span>
+              </span>
             </Link>
 
             <ul className="hidden items-center gap-8 lg:flex">

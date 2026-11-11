@@ -365,7 +365,7 @@ export function ProductImportModal({
                     </label>
                     <input
                       type="text"
-                      placeholder="e.g. Maison Atelier"
+                      placeholder="e.g. Uma Enterprises"
                       value={defaultBrand}
                       onChange={(e) => setDefaultBrand(e.target.value)}
                       className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-white/25 focus:outline-none focus:ring-1 focus:ring-white/20"

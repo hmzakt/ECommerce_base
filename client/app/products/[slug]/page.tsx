@@ -17,7 +17,7 @@ export async function generateMetadata(props: ProductPageProps): Promise<Metadat
     const product = await getProductBySlug(params.slug);
     return {
       title: product.name,
-      description: product.description || `Buy ${product.name} at Maison.`,
+      description: product.description || `Buy ${product.name} at Uma Enterprises.`,
     };
   } catch {
     return {
@@ -166,7 +166,7 @@ export default async function ProductPage(props: ProductPageProps) {
               </div>
               <h3 className="font-medium text-foreground mb-2">Perfect addition to my home</h3>
               <p className="text-muted-foreground text-sm mb-4">
-                "The craftsmanship is exceptional. It arrived perfectly packaged and earlier than expected. Will be purchasing more from Maison."
+                "The craftsmanship is exceptional. It arrived perfectly packaged and earlier than expected. Will be purchasing more from Uma Enterprises."
               </p>
               <p className="text-xs text-muted-foreground">— James L.</p>
             </div>

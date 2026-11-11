@@ -30,12 +30,23 @@ export function Footer() {
           <div className="lg:col-span-1">
             <Link
               href="/"
-              className="font-display text-3xl font-light tracking-tight"
+              className="inline-flex items-center gap-2.5 group transition-opacity hover:opacity-85"
+              aria-label="Uma Enterprises Home"
             >
-              Maison
+              <span className="flex h-9 w-9 items-center justify-center rounded-sm bg-foreground text-background font-brand font-bold text-sm tracking-wider shadow-xs">
+                UE
+              </span>
+              <span className="flex flex-col text-left">
+                <span className="font-brand text-xl font-bold tracking-[0.14em] uppercase text-foreground leading-tight">
+                  Uma
+                </span>
+                <span className="text-[10px] font-sans font-medium tracking-[0.28em] uppercase text-muted-foreground leading-none">
+                  Enterprises
+                </span>
+              </span>
             </Link>
-            <p className="text-body-lg text-muted-foreground mt-4 max-w-xs">
-              Premium home decor and beauty for considered living.
+            <p className="text-body-sm text-muted-foreground mt-4 max-w-xs leading-relaxed">
+              Curating quality essentials, home decor, and personal care crafted with excellence, reliability, and timeless value.
             </p>
           </div>
 
@@ -46,7 +57,7 @@ export function Footer() {
 
         <div className="mt-16 flex flex-col gap-4 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} Maison. All rights reserved.
+            © {new Date().getFullYear()} Uma Enterprises. All rights reserved.
           </p>
           <div className="flex gap-6">
             <Link

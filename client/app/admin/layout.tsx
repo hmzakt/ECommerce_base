@@ -86,9 +86,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       >
         {/* Logo */}
         <div className="h-16 flex items-center px-6 border-b border-white/8 flex-shrink-0">
-          <Link href="/admin" className="flex items-center gap-2.5">
-            <span className="font-display text-xl tracking-wide text-white">Maison</span>
-            <span className="text-[10px] uppercase tracking-widest text-white/40 bg-white/8 px-1.5 py-0.5 rounded">Admin</span>
+          <Link href="/admin" className="flex items-center gap-2.5 group">
+            <span className="flex h-7 w-7 items-center justify-center rounded-sm bg-white text-[#0f0f0f] font-brand font-bold text-xs tracking-wider shadow-xs">
+              UE
+            </span>
+            <div className="flex flex-col">
+              <span className="font-brand text-sm font-bold tracking-wider text-white uppercase leading-tight">
+                Uma
+              </span>
+              <span className="text-[8px] uppercase tracking-widest text-white/50 leading-none">
+                Enterprises
+              </span>
+            </div>
+            <span className="text-[9px] uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded ml-2">
+              Admin
+            </span>
           </Link>
         </div>
 

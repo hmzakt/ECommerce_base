@@ -103,7 +103,7 @@ export default function RegisterPage() {
         <div className="bg-surface p-8 md:p-12 shadow-sm">
           <h1 className="font-display text-3xl font-light text-center mb-2">Create Account</h1>
           <p className="text-center text-muted-foreground mb-8 text-sm">
-            Join Maison to track orders and save your favourites.
+            Join Uma Enterprises to track orders and save your favourites.
           </p>
 
           {/* Google Sign-In */}

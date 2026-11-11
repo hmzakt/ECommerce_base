@@ -1,8 +1,8 @@
 import { Container } from "@/components/ui/Container";
 
 export const metadata = {
-  title: "Shipping Policy | Maison",
-  description: "Information about our shipping rates, methods, and delivery times.",
+  title: "Shipping Policy | Uma Enterprises",
+  description: "Information about shipping rates, methods, and delivery times from Uma Enterprises.",
 };
 
 export default function ShippingPolicyPage() {
@@ -39,7 +39,7 @@ export default function ShippingPolicyPage() {
             Please allow 48 hours for the tracking information to become available.
           </p>
           <p className="mb-4">
-            If you haven't received your order within 5 days of receiving your shipping confirmation email, please contact us at support@maison.com with your name and order number, and we will look into it for you.
+            If you haven't received your order within 5 days of receiving your shipping confirmation email, please contact us at support@umaenterprises.com with your name and order number, and we will look into it for you.
           </p>
 
           <h2 className="text-lg font-medium text-foreground mt-8 mb-4">5. Refunds, returns, and exchanges</h2>

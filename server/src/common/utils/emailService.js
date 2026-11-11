@@ -38,8 +38,8 @@ function getTransporter() {
   return _transporter;
 }
 
-const FROM_ADDRESS = process.env.EMAIL_FROM || '"Maison Atelier" <no-reply@maisonatelier.com>';
-const APP_NAME = 'Maison Atelier';
+const FROM_ADDRESS = process.env.EMAIL_FROM || '"Uma Enterprises" <no-reply@umaenterprises.com>';
+const APP_NAME = 'Uma Enterprises';
 
 // ─── Core Send Helper ─────────────────────────────────────────────────────────
 

@@ -144,17 +144,17 @@ export default function ContactPage() {
             <div>
               <h3 className="font-medium mb-2">Customer Service</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Email: support@maison.com<br />
-                Phone: +1 (800) 123-4567<br />
-                Hours: Mon-Fri, 9am-5pm EST
+                Email: support@umaenterprises.com<br />
+                Phone: +91 (800) 123-4567<br />
+                Hours: Mon-Fri, 9am-6pm IST
               </p>
             </div>
             <div>
-              <h3 className="font-medium mb-2">Headquarters</h3>
+              <h3 className="font-medium mb-2">Uma Enterprises Office</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                123 Design Avenue<br />
-                Suite 456<br />
-                New York, NY 10001
+                Commerce Tower, Suite 402<br />
+                Business District<br />
+                Bangalore, KA 560001
               </p>
             </div>
           </div>

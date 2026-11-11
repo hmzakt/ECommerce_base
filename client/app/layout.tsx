@@ -25,12 +25,12 @@ const cormorant = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: {
-    default: defaultHomepageConfig.seo.title,
-    template: "%s | Maison",
+    default: "Uma Enterprises — Quality Products, Home Decor & Essentials",
+    template: "%s | Uma Enterprises",
   },
   description: defaultHomepageConfig.seo.description,
   openGraph: {
-    title: defaultHomepageConfig.seo.title,
+    title: "Uma Enterprises — Quality Products, Home Decor & Essentials",
     description: defaultHomepageConfig.seo.description,
     type: "website",
     images: defaultHomepageConfig.seo.ogImage

@@ -72,7 +72,7 @@ export default function CheckoutPage() {
         key: paymentOrder.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "rzp_test_dummy",
         amount: paymentOrder.amount,
         currency: paymentOrder.currency,
-        name: "Maison",
+        name: "Uma Enterprises",
         description: `Order ${order.id}`,
         order_id: paymentOrder.razorpayOrderId,
         handler: async function (response: any) {

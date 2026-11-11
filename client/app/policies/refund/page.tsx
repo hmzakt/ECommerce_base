@@ -1,8 +1,8 @@
 import { Container } from "@/components/ui/Container";
 
 export const metadata = {
-  title: "Return & Refund Policy | Maison",
-  description: "Information about our return, exchange, and refund policies.",
+  title: "Return & Refund Policy | Uma Enterprises",
+  description: "Information about our return, exchange, and refund policies at Uma Enterprises.",
 };
 
 export default function RefundPolicyPage() {
@@ -24,7 +24,7 @@ export default function RefundPolicyPage() {
 
           <h2 className="text-lg font-medium text-foreground mt-8 mb-4">2. Starting a Return</h2>
           <p className="mb-4">
-            To start a return, you can contact us at returns@maison.com. If your return is accepted, we'll send you a 
+            To start a return, you can contact us at returns@umaenterprises.com. If your return is accepted, we'll send you a 
             return shipping label, as well as instructions on how and where to send your package. Items sent back to us 
             without first requesting a return will not be accepted.
           </p>

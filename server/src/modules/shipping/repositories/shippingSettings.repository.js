@@ -18,7 +18,7 @@ export const shippingSettingsRepository = {
           freeShippingThreshold: 1000.0,
           warehouseAddress: {
             name: 'Primary Fulfillment Center',
-            company: 'Maison Luxury Living',
+            company: 'Uma Enterprises',
             phone: '9876543210',
             addressLine1: 'Plot 42, Udyog Vihar Phase 4',
             city: 'Gurugram',

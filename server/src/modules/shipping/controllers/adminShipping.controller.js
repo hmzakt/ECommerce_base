@@ -432,7 +432,7 @@ export const adminShippingController = {
     } else if (body.originAddress) {
       payload.warehouseAddress = {
         name: body.originAddress.name || 'Primary Fulfillment Center',
-        company: body.originAddress.company || 'Maison Luxury Living',
+        company: body.originAddress.company || 'Uma Enterprises',
         phone: body.originAddress.contactPhone || body.originAddress.phone || '9876543210',
         email: body.originAddress.contactEmail || body.originAddress.email || '',
         addressLine1: body.originAddress.streetAddress || body.originAddress.addressLine1 || '',

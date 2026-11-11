@@ -127,7 +127,7 @@ export default function NewProductPage() {
               <input
                 value={form.sku} onChange={(e) => handleChange("sku", e.target.value)}
                 className={`w-full bg-white/5 border rounded-lg px-4 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:ring-1 ${errors.sku ? "border-red-500/50 focus:ring-red-500/30" : "border-white/10 focus:ring-white/20"}`}
-                placeholder="MSN-LAMP-001"
+                placeholder="UMA-PROD-001"
               />
               {errors.sku && <p className="text-red-400 text-xs mt-1">{errors.sku}</p>}
             </div>
@@ -136,7 +136,7 @@ export default function NewProductPage() {
               <input
                 value={form.brand} onChange={(e) => handleChange("brand", e.target.value)}
                 className={`w-full bg-white/5 border rounded-lg px-4 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:ring-1 ${errors.brand ? "border-red-500/50 focus:ring-red-500/30" : "border-white/10 focus:ring-white/20"}`}
-                placeholder="Maison Originals"
+                placeholder="Uma Enterprises"
               />
               {errors.brand && <p className="text-red-400 text-xs mt-1">{errors.brand}</p>}
             </div>
