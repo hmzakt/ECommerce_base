@@ -9,6 +9,7 @@ import { getShippingSchema, updateShippingSchema } from '../validators/shipping.
 import {
   listShipmentsSchema,
   createShipmentSchema,
+  checkRatesSchema,
   shipmentIdParamSchema,
   orderIdParamSchema,
   cancelShipmentSchema,
@@ -52,10 +53,22 @@ adminShippingRouter.get(
 );
 
 // 2. Order Courier Quotes & Manual Shipment Creation
+adminShippingRouter.post(
+  '/rates',
+  validate(checkRatesSchema),
+  asyncHandler(adminShippingController.checkRates)
+);
+
 adminShippingRouter.get(
   '/orders/:orderId/courier-options',
   validate(orderIdParamSchema),
   asyncHandler(adminShippingController.getCourierOptions)
+);
+
+adminShippingRouter.post(
+  '/orders/:orderId/assign-courier',
+  validate(createShipmentSchema),
+  asyncHandler(adminShippingController.assignCourier)
 );
 
 adminShippingRouter.post(
@@ -77,7 +90,19 @@ adminShippingRouter.post(
   asyncHandler(adminShippingController.requestPickup)
 );
 
+adminShippingRouter.post(
+  '/shipments/:id/pickup',
+  validate(shipmentIdParamSchema),
+  asyncHandler(adminShippingController.requestPickup)
+);
+
 adminShippingRouter.get(
+  '/shipments/:id/label',
+  validate(shipmentIdParamSchema),
+  asyncHandler(adminShippingController.getShippingLabel)
+);
+
+adminShippingRouter.post(
   '/shipments/:id/label',
   validate(shipmentIdParamSchema),
   asyncHandler(adminShippingController.getShippingLabel)
@@ -93,6 +118,11 @@ adminShippingRouter.post(
   '/shipments/:id/sync-tracking',
   validate(shipmentIdParamSchema),
   asyncHandler(adminShippingController.syncTracking)
+);
+
+adminShippingRouter.post(
+  '/sync-all',
+  asyncHandler(adminShippingController.syncAllActiveShipments)
 );
 
 // 4. Logistics Settings Configuration
@@ -114,6 +144,12 @@ adminShippingRouter.get(
 );
 
 adminShippingRouter.patch(
+  '/providers/:id',
+  validate(updateProviderSchema),
+  asyncHandler(adminShippingController.updateProvider)
+);
+
+adminShippingRouter.put(
   '/providers/:id',
   validate(updateProviderSchema),
   asyncHandler(adminShippingController.updateProvider)

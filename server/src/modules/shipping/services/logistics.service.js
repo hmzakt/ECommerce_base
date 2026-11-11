@@ -473,6 +473,10 @@ export const logisticsService = {
       updatePayload.status = 'DELIVERED';
       updatePayload.actualDelivery = new Date();
       await orderRepository.updateOrderStatus(shipment.orderId, { status: 'DELIVERED' });
+      await prisma.shipping.updateMany({
+        where: { orderId: shipment.orderId },
+        data: { status: 'DELIVERED' },
+      });
     } else if (tracking.currentStatus && tracking.currentStatus !== shipment.status) {
       // Map provider status to internal enum safely
       const validStatuses = [
@@ -481,6 +485,24 @@ export const logisticsService = {
       if (validStatuses.includes(tracking.currentStatus)) {
         updatePayload.status = tracking.currentStatus;
       }
+
+      if (tracking.currentStatus === 'DELIVERED') {
+        updatePayload.actualDelivery = new Date();
+        await orderRepository.updateOrderStatus(shipment.orderId, { status: 'DELIVERED' });
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'DELIVERED' },
+        });
+      } else if (['IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(tracking.currentStatus)) {
+        if (shipment.order?.status !== 'SHIPPED') {
+          await orderRepository.updateOrderStatus(shipment.orderId, { status: 'SHIPPED' });
+        }
+      } else if (['RTO_DELIVERED'].includes(tracking.currentStatus)) {
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'RETURNED' },
+        });
+      }
     }
 
     if (Object.keys(updatePayload).length > 0) {
@@ -488,6 +510,49 @@ export const logisticsService = {
     }
 
     return shipmentRepository.findById(shipment.id);
+  },
+
+  /**
+   * Synchronize tracking status for all active shipments across providers.
+   * Called automatically by background workers or manually triggered by Admin.
+   */
+  syncAllActiveShipments: async () => {
+    const activeShipments = await shipmentRepository.findActiveTrackable();
+    logger.info({ count: activeShipments.length }, 'Starting automatic tracking sync for active shipments');
+
+    let updatedCount = 0;
+    const errors = [];
+
+    for (const shipment of activeShipments) {
+      try {
+        const previousStatus = shipment.status;
+        const updated = await logisticsService.syncTracking(shipment.id);
+        if (updated && updated.status !== previousStatus) {
+          updatedCount++;
+          logger.info(
+            { shipmentId: shipment.id, orderId: shipment.orderId, previousStatus, newStatus: updated.status },
+            'Shipment status updated automatically from carrier'
+          );
+        }
+      } catch (err) {
+        logger.error(
+          { shipmentId: shipment.id, orderId: shipment.orderId, err: err.message },
+          'Failed to sync tracking for active shipment'
+        );
+        errors.push({ shipmentId: shipment.id, error: err.message });
+      }
+    }
+
+    logger.info(
+      { totalChecked: activeShipments.length, updatedCount, errorCount: errors.length },
+      'Completed automatic tracking sync for active shipments'
+    );
+
+    return {
+      totalChecked: activeShipments.length,
+      updatedCount,
+      errors,
+    };
   },
 
   /**

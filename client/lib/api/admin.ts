@@ -202,6 +202,58 @@ export async function deleteProductApi(token: string, productId: string): Promis
   await adminRequest(`/admin/products/${productId}`, { method: "DELETE", accessToken: token });
 }
 
+export interface ImportRowError {
+  row: number;
+  sku: string | null;
+  reason: string;
+}
+
+export interface ImportFileResult {
+  filename: string;
+  sheetName: string;
+  total: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  errors: ImportRowError[];
+}
+
+export interface BulkImportResponse {
+  grandTotal: {
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    failed: number;
+  };
+  files: ImportFileResult[];
+}
+
+export async function bulkImportProductsApi(
+  token: string,
+  formData: FormData
+): Promise<BulkImportResponse> {
+  const response = await fetch(`${API_BASE_URL}/admin/products/import`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    credentials: "include",
+    body: formData,
+  });
+
+  const payload = await response.json();
+
+  if (!response.ok || !payload.success) {
+    const message = payload.message ?? "Bulk import failed";
+    const code = payload.error?.code;
+    throw new ApiClientError(message, response.status, code);
+  }
+
+  return payload.data as BulkImportResponse;
+}
+
 // ─── Categories ────────────────────────────────────────────────────────────────
 export async function getAdminCategoriesApi(
   token: string

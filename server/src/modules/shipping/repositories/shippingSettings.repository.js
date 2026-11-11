@@ -10,7 +10,7 @@ export const shippingSettingsRepository = {
       // Create defaults on-the-fly if missing
       settings = await prisma.shippingSettings.create({
         data: {
-          autoCreateShipment: true,
+          autoCreateShipment: false,
           defaultProviderCode: 'SHIPROCKET',
           courierSelectionStrategy: 'BALANCED',
           strategyWeights: { cost: 0.4, speed: 0.4, rating: 0.2 },

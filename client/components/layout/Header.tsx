@@ -105,7 +105,7 @@ export function Header() {
               </Link>
               {isAuthenticated ? (
                 <>
-                  {user?.role === "SUPER_ADMIN" && (
+                  {(user?.role === "ADMIN" || user?.role === "SUPER_ADMIN") && (
                     <Link
                       href="/admin"
                       className="text-eyebrow hidden sm:inline text-foreground transition-opacity hover:opacity-60"
@@ -204,7 +204,7 @@ export function Header() {
                   <Link href="/account" onClick={() => setMenuOpen(false)}>
                     Account
                   </Link>
-                  {user?.role === "SUPER_ADMIN" && (
+                  {(user?.role === "ADMIN" || user?.role === "SUPER_ADMIN") && (
                     <Link href="/admin" onClick={() => setMenuOpen(false)}>
                       Admin
                     </Link>

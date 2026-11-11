@@ -46,22 +46,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
+
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
         router.push("/login?redirect=/admin");
-      } else if (user?.role === "CUSTOMER") {
+      } else if (!isAdmin) {
         router.push("/");
       }
     }
-  }, [isAuthenticated, isLoading, user, router]);
+  }, [isAuthenticated, isLoading, isAdmin, router]);
 
-  if (isLoading || !isAuthenticated || user?.role === "CUSTOMER") {
+  if (isLoading || !isAuthenticated || !isAdmin) {
     return (
       <div className="min-h-screen bg-[#0f0f0f] flex items-center justify-center">
         <div className="flex items-center gap-3 text-white/40">
           <div className="w-5 h-5 border-2 border-white/20 border-t-white/60 rounded-full animate-spin" />
-          <span className="text-sm">Loading admin console...</span>
+          <span className="text-sm">Verifying administrative access...</span>
         </div>
       </div>
     );

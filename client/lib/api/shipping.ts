@@ -320,6 +320,22 @@ export async function syncTrackingAdminApi(
 }
 
 /**
+ * Trigger bulk automatic tracking sync for all active shipments.
+ */
+export async function syncAllShipmentsAdminApi(
+  accessToken: string
+): Promise<{
+  totalChecked: number;
+  updatedCount: number;
+  errors: Array<{ shipmentId: string; error: string }>;
+}> {
+  return shippingRequest("/admin/shipping/sync-all", {
+    method: "POST",
+    accessToken,
+  });
+}
+
+/**
  * Cancel an active shipment with the provider.
  */
 export async function cancelShipmentAdminApi(
