@@ -10,6 +10,8 @@ export class ShiprocketClient {
     this.timeoutMs = timeoutMs;
     this.cachedToken = null;
     this.tokenExpiresAt = null;
+    this.cachedPickupLocations = null;
+    this.pickupLocationsExpiresAt = null;
   }
 
   /**
@@ -128,6 +130,60 @@ export class ShiprocketClient {
   }
 
   /**
+   * Fetch configured pickup locations from Shiprocket.
+   * GET /settings/company/pickup
+   */
+  async getPickupLocations(forceRefresh = false) {
+    const now = new Date();
+    if (!forceRefresh && this.cachedPickupLocations && this.pickupLocationsExpiresAt && now < this.pickupLocationsExpiresAt) {
+      return this.cachedPickupLocations;
+    }
+
+    const response = await this._rawRequest('/settings/company/pickup', {
+      method: 'GET',
+    });
+
+    const locations = response?.data?.shipping_address || [];
+    this.cachedPickupLocations = locations;
+    this.pickupLocationsExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    return locations;
+  }
+
+  /**
+   * Resolve a valid Shiprocket pickup_location nickname.
+   * Matches preferredName (case-insensitive) against Shiprocket account pickup locations,
+   * falling back to the primary pickup location if not found.
+   */
+  async resolvePickupLocation(preferredName) {
+    try {
+      const locations = await this.getPickupLocations();
+      if (!locations || locations.length === 0) {
+        return preferredName || 'Primary';
+      }
+
+      if (preferredName) {
+        const normalized = preferredName.trim().toLowerCase();
+        const exact = locations.find(
+          (loc) => (loc.pickup_location || '').trim().toLowerCase() === normalized
+        );
+        if (exact) {
+          return exact.pickup_location;
+        }
+      }
+
+      const primary = locations.find((loc) => loc.is_primary_location === 1) || locations[0];
+      logger.warn(
+        { preferredName, resolvedPickupLocation: primary.pickup_location },
+        'Configured pickup location not found in Shiprocket; using account primary pickup location'
+      );
+      return primary.pickup_location;
+    } catch (err) {
+      logger.warn({ err: err.message, preferredName }, 'Failed to fetch Shiprocket pickup locations; using fallback');
+      return preferredName || 'Primary';
+    }
+  }
+
+  /**
    * Check route serviceability and fetch available courier rates.
    * GET /courier/serviceability/
    */
@@ -166,7 +222,10 @@ export class ShiprocketClient {
    * POST /courier/assign/awb
    */
   async assignAwb({ shipmentId, courierId }) {
-    const payload = { shipment_id: String(shipmentId) };
+    const numericShipmentId = Number(shipmentId);
+    const payload = {
+      shipment_id: Number.isFinite(numericShipmentId) ? numericShipmentId : shipmentId,
+    };
     if (courierId) {
       payload.courier_id = Number(courierId);
     }
@@ -180,31 +239,37 @@ export class ShiprocketClient {
 
   /**
    * Generate shipping label.
-   * POST /generate/label
+   * POST /courier/generate/label
    */
   async generateLabel({ shipmentId }) {
-    return this._rawRequest('/generate/label', {
+    const ids = Array.isArray(shipmentId) ? shipmentId : [shipmentId];
+    return this._rawRequest('/courier/generate/label', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        shipment_id: Array.isArray(shipmentId) ? shipmentId.map(String) : [String(shipmentId)],
+        shipment_id: ids.map((id) => (Number.isFinite(Number(id)) ? Number(id) : String(id))),
       }),
     });
   }
 
   /**
    * Request courier pickup.
-   * POST /couriers/generate/pickup
+   * POST /courier/generate/pickup
    */
   async requestPickup({ shipmentId, pickupDate }) {
+    const ids = Array.isArray(shipmentId) ? shipmentId : [shipmentId];
     const payload = {
-      shipment_id: Array.isArray(shipmentId) ? shipmentId.map(String) : [String(shipmentId)],
+      shipment_id: ids.map((id) => (Number.isFinite(Number(id)) ? Number(id) : String(id))),
     };
     if (pickupDate) {
-      payload.pickup_date = Array.isArray(pickupDate) ? pickupDate : [pickupDate];
+      const dates = Array.isArray(pickupDate) ? pickupDate : [pickupDate];
+      payload.pickup_date = dates.map((d) => {
+        if (d instanceof Date) return d.toISOString().slice(0, 10);
+        return String(d).slice(0, 10);
+      });
     }
 
-    return this._rawRequest('/couriers/generate/pickup', {
+    return this._rawRequest('/courier/generate/pickup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -226,11 +291,12 @@ export class ShiprocketClient {
    * POST /orders/cancel
    */
   async cancelOrder({ orderIds }) {
+    const ids = Array.isArray(orderIds) ? orderIds : [orderIds];
     return this._rawRequest('/orders/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ids: Array.isArray(orderIds) ? orderIds : [orderIds],
+        ids: ids.map((id) => (Number.isFinite(Number(id)) ? Number(id) : id)),
       }),
     });
   }

@@ -20,7 +20,8 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-const STORAGE_KEY = "maison_theme";
+const STORAGE_KEY = "uma_theme";
+const LEGACY_STORAGE_KEY = "maison_theme";
 
 function getSystemTheme(): Theme {
   if (typeof window === "undefined") return "light";
@@ -40,7 +41,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // On mount: read from localStorage, fall back to OS pref.
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
+    const stored = (localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY)) as Theme | null;
     const resolved = stored ?? getSystemTheme();
     setThemeState(resolved);
     applyTheme(resolved);
@@ -50,6 +51,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setThemeState(next);
     applyTheme(next);
     localStorage.setItem(STORAGE_KEY, next);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
   }, []);
 
   const toggleTheme = useCallback(() => {

@@ -74,3 +74,10 @@ export async function getProductsBySlugs(slugs: string[]): Promise<Product[]> {
     )
     .map((result) => result.value);
 }
+
+export {
+  bulkImportProductsApi,
+  type BulkImportResponse,
+  type ImportFileResult,
+  type ImportRowError,
+} from "@/lib/api/admin";

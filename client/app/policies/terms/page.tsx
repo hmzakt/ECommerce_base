@@ -1,7 +1,7 @@
 import { Container } from "@/components/ui/Container";
 
 export const metadata = {
-  title: "Terms & Conditions | Maison",
+  title: "Terms & Conditions | Uma Enterprises",
   description: "Read our terms and conditions.",
 };
 
@@ -16,7 +16,7 @@ export default function TermsPage() {
           <h2 className="text-lg font-medium text-foreground mt-8 mb-4">1. Agreement to Terms</h2>
           <p className="mb-4">
             These Terms and Conditions constitute a legally binding agreement made between you, whether personally or on behalf of an entity ("you") 
-            and Maison ("we," "us" or "our"), concerning your access to and use of our website as well as any other media form, 
+            and Uma Enterprises ("we," "us" or "our"), concerning your access to and use of our website as well as any other media form, 
             media channel, mobile website or mobile application related, linked, or otherwise connected thereto.
           </p>
 
@@ -50,7 +50,7 @@ export default function TermsPage() {
           <p className="mb-4">
             In order to resolve a complaint regarding the Site or to receive further information regarding use of the Site, please contact us at:
             <br />
-            Email: legal@maison.com
+            Email: legal@umaenterprises.com
           </p>
         </div>
       </Container>

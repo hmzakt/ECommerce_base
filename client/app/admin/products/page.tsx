@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 import { getAdminProductsApi, deleteProductApi, AdminProduct } from "@/lib/api/admin";
+import { ProductImportModal } from "@/components/admin/ProductImportModal";
 
 export default function AdminProductsPage() {
   const { accessToken } = useAuth();
@@ -15,6 +16,7 @@ export default function AdminProductsPage() {
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   const fetchProducts = useCallback(async () => {
     if (!accessToken) return;
@@ -57,12 +59,24 @@ export default function AdminProductsPage() {
           <h1 className="text-2xl font-semibold">Products</h1>
           <p className="text-sm text-white/40 mt-0.5">{meta.total} total</p>
         </div>
-        <Link
-          href="/admin/products/new"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-white text-[#0f0f0f] rounded-lg text-sm font-medium hover:bg-white/90 transition-colors self-start sm:self-auto"
-        >
-          + New Product
-        </Link>
+        <div className="flex items-center gap-3 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setIsImportOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-lg text-sm font-medium transition-colors"
+          >
+            <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+            </svg>
+            Import from Excel
+          </button>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-white text-[#0f0f0f] rounded-lg text-sm font-medium hover:bg-white/90 transition-colors"
+          >
+            + New Product
+          </Link>
+        </div>
       </div>
 
       {/* Filters */}
@@ -221,6 +235,13 @@ export default function AdminProductsPage() {
           </button>
         </div>
       )}
+      {/* Bulk Import Modal */}
+      <ProductImportModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onSuccess={fetchProducts}
+        accessToken={accessToken || ""}
+      />
     </div>
   );
 }

@@ -55,8 +55,13 @@ export const categoryRepository = {
    * @returns {Promise<import('../types/category.types.js').CategoryResponse|null>}
    */
   findByName: async (name) => {
-    return prisma.category.findUnique({
-      where: { name },
+    return prisma.category.findFirst({
+      where: {
+        name: {
+          equals: name,
+          mode: 'insensitive',
+        },
+      },
       select: {
         id: true,
         name: true,

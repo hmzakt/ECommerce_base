@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 /* ── Light Theme (default) ─────────────────────────────────────────────────── */
@@ -56,9 +57,10 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-ring: var(--ring);
 
-  --font-sans: var(--font-geist-sans);
-  --font-display: var(--font-cormorant);
+  --font-sans: var(--font-geist-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: var(--font-cormorant), "Cinzel", serif;
   --font-mono: var(--font-geist-mono);
+  --font-brand: "Cinzel", var(--font-cormorant), Georgia, serif;
 
   --radius-sm: 2px;
   --radius-md: 4px;
@@ -143,6 +145,10 @@
     line-height: 1;
     letter-spacing: 0.18em;
     text-transform: uppercase;
+  }
+
+  .font-brand {
+    font-family: var(--font-brand);
   }
 
   .section-padding {

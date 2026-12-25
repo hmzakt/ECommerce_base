@@ -46,22 +46,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
+
   useEffect(() => {
     if (!isLoading) {
       if (!isAuthenticated) {
         router.push("/login?redirect=/admin");
-      } else if (user?.role === "CUSTOMER") {
+      } else if (!isAdmin) {
         router.push("/");
       }
     }
-  }, [isAuthenticated, isLoading, user, router]);
+  }, [isAuthenticated, isLoading, isAdmin, router]);
 
-  if (isLoading || !isAuthenticated || user?.role === "CUSTOMER") {
+  if (isLoading || !isAuthenticated || !isAdmin) {
     return (
       <div className="min-h-screen bg-[#0f0f0f] flex items-center justify-center">
         <div className="flex items-center gap-3 text-white/40">
           <div className="w-5 h-5 border-2 border-white/20 border-t-white/60 rounded-full animate-spin" />
-          <span className="text-sm">Loading admin console...</span>
+          <span className="text-sm">Verifying administrative access...</span>
         </div>
       </div>
     );
@@ -84,9 +86,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       >
         {/* Logo */}
         <div className="h-16 flex items-center px-6 border-b border-white/8 flex-shrink-0">
-          <Link href="/admin" className="flex items-center gap-2.5">
-            <span className="font-display text-xl tracking-wide text-white">Maison</span>
-            <span className="text-[10px] uppercase tracking-widest text-white/40 bg-white/8 px-1.5 py-0.5 rounded">Admin</span>
+          <Link href="/admin" className="flex items-center gap-2.5 group">
+            <span className="flex h-7 w-7 items-center justify-center rounded-sm bg-white text-[#0f0f0f] font-brand font-bold text-xs tracking-wider shadow-xs">
+              UE
+            </span>
+            <div className="flex flex-col">
+              <span className="font-brand text-sm font-bold tracking-wider text-white uppercase leading-tight">
+                Uma
+              </span>
+              <span className="text-[8px] uppercase tracking-widest text-white/50 leading-none">
+                Enterprises
+              </span>
+            </div>
+            <span className="text-[9px] uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded ml-2">
+              Admin
+            </span>
           </Link>
         </div>
 

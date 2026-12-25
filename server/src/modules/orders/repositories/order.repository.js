@@ -20,6 +20,14 @@ const orderSelect = {
   total: true,
   createdAt: true,
   updatedAt: true,
+  user: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+    },
+  },
   shippingAddress: {
     select: {
       id: true,

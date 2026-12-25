@@ -268,6 +268,19 @@ export async function assignCourierAdminApi(
 }
 
 /**
+ * Manually assign or retry AWB for an existing shipment.
+ */
+export async function assignAwbAdminApi(
+  accessToken: string,
+  shipmentId: string
+): Promise<{ shipment: AdminShipment }> {
+  return shippingRequest(`/admin/shipping/shipments/${shipmentId}/assign-awb`, {
+    method: "POST",
+    accessToken,
+  });
+}
+
+/**
  * Generate shipping label, invoice, and manifest URLs for a shipment.
  */
 export async function generateLabelAdminApi(
@@ -314,6 +327,22 @@ export async function syncTrackingAdminApi(
   events: ShipmentEvent[];
 }> {
   return shippingRequest(`/admin/shipping/shipments/${shipmentId}/sync-tracking`, {
+    method: "POST",
+    accessToken,
+  });
+}
+
+/**
+ * Trigger bulk automatic tracking sync for all active shipments.
+ */
+export async function syncAllShipmentsAdminApi(
+  accessToken: string
+): Promise<{
+  totalChecked: number;
+  updatedCount: number;
+  errors: Array<{ shipmentId: string; error: string }>;
+}> {
+  return shippingRequest("/admin/shipping/sync-all", {
     method: "POST",
     accessToken,
   });

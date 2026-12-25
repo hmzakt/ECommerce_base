@@ -10,20 +10,20 @@ export const shippingSettingsRepository = {
       // Create defaults on-the-fly if missing
       settings = await prisma.shippingSettings.create({
         data: {
-          autoCreateShipment: true,
+          autoCreateShipment: false,
           defaultProviderCode: 'SHIPROCKET',
           courierSelectionStrategy: 'BALANCED',
           strategyWeights: { cost: 0.4, speed: 0.4, rating: 0.2 },
           allowedCouriers: ['all'],
           freeShippingThreshold: 1000.0,
           warehouseAddress: {
-            name: 'Primary Fulfillment Center',
-            company: 'Maison Luxury Living',
-            phone: '9876543210',
-            addressLine1: 'Plot 42, Udyog Vihar Phase 4',
-            city: 'Gurugram',
-            state: 'Haryana',
-            pincode: '122015',
+            name: 'Primary',
+            company: 'Uma Enterprises',
+            phone: '7488830684',
+            addressLine1: 'Alinagar',
+            city: 'Aurangabad',
+            state: 'Bihar',
+            pincode: '824101',
             country: 'India',
           },
           defaultPackageWeight: 0.500,

@@ -13,6 +13,64 @@ import {
 import { logger } from '../../../../common/logger/index.js';
 import { config } from '../../../../config/index.js';
 
+const SHIPROCKET_STATUS_CODE_MAP = {
+  1: 'AWB_ASSIGNED',
+  2: 'AWB_ASSIGNED', // Label Generated
+  3: 'PICKUP_REQUESTED', // Pickup Scheduled
+  4: 'PICKUP_REQUESTED', // Pickup Queued
+  5: 'PICKUP_REQUESTED', // Manifest Generated
+  6: 'IN_TRANSIT', // Shipped
+  7: 'DELIVERED',
+  8: 'CANCELLED',
+  9: 'RTO_INITIATED',
+  10: 'RTO_DELIVERED',
+  12: 'DELIVERY_FAILED', // Lost
+  13: 'PICKUP_REQUESTED', // Pickup Error
+  14: 'RTO_INITIATED', // RTO Acknowledged
+  15: 'PICKUP_REQUESTED', // Pickup Rescheduled
+  16: 'CANCELLED', // Cancellation Requested
+  17: 'OUT_FOR_DELIVERY',
+  18: 'IN_TRANSIT',
+  19: 'PICKUP_REQUESTED', // Out For Pickup
+  20: 'PICKUP_REQUESTED', // Pickup Exception
+  21: 'DELIVERY_FAILED', // Undelivered
+  22: 'IN_TRANSIT', // Delayed
+  42: 'PICKED_UP',
+};
+
+export function mapShiprocketStatus(shipmentStatusCode, currentStatusStr) {
+  const numericCode = Number(shipmentStatusCode);
+  if (Number.isFinite(numericCode) && SHIPROCKET_STATUS_CODE_MAP[numericCode]) {
+    return SHIPROCKET_STATUS_CODE_MAP[numericCode];
+  }
+
+  const s = String(currentStatusStr || '').trim().toUpperCase();
+  if (!s) return 'IN_TRANSIT';
+
+  if (s.includes('RTO DELIVERED')) return 'RTO_DELIVERED';
+  if (s.includes('RTO')) return 'RTO_INITIATED';
+  if (s.includes('DELIVERED') && !s.includes('UNDELIVERED')) return 'DELIVERED';
+  if (s.includes('OUT FOR DELIVERY')) return 'OUT_FOR_DELIVERY';
+  if (s.includes('PICKED UP') || s.includes('ORDER PICKED')) return 'PICKED_UP';
+  if (s.includes('PICKUP') || s.includes('MANIFEST')) return 'PICKUP_REQUESTED';
+  if (s.includes('AWB')) return 'AWB_ASSIGNED';
+  if (s.includes('CANCEL')) return 'CANCELLED';
+  if (s.includes('UNDELIVERED') || s.includes('FAILED') || s.includes('NDR') || s.includes('LOST')) {
+    return 'DELIVERY_FAILED';
+  }
+  if (s.includes('TRANSIT') || s.includes('SHIPPED') || s.includes('DISPATCHED')) return 'IN_TRANSIT';
+
+  return 'IN_TRANSIT';
+}
+
+function sanitizePhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits || '9999999999';
+}
+
 export class ShiprocketProvider extends BaseShippingProvider {
   constructor(providerConfig = {}) {
     super('SHIPROCKET', providerConfig);
@@ -114,53 +172,63 @@ export class ShiprocketProvider extends BaseShippingProvider {
 
     // Transform order items into Shiprocket format
     const orderItems = items.map((item) => ({
-      name: item.productName,
-      sku: item.productSku,
-      units: item.quantity,
-      selling_price: Number(item.unitPrice),
+      name: item.productName || 'Product',
+      sku: item.productSku || item.productId || 'SKU-DEFAULT',
+      units: Math.max(1, Number(item.quantity || 1)),
+      selling_price: Number(item.unitPrice || 0),
       discount: 0,
       tax: 0,
     }));
 
     // Split customer name into first and last name
-    const nameParts = (shippingAddress.fullName || '').trim().split(' ');
+    const nameParts = (shippingAddress.fullName || '').trim().split(/\s+/);
     const firstName = nameParts[0] || 'Customer';
     const lastName = nameParts.slice(1).join(' ') || '.';
 
+    const resolvedPickupLocation = await this.client.resolvePickupLocation(pickupDetails?.pickupLocation);
+    const orderDate = new Date(order.createdAt || Date.now())
+      .toISOString()
+      .slice(0, 16)
+      .replace('T', ' ');
+
     const payload = {
       order_id: order.orderNumber,
-      order_date: new Date(order.createdAt).toISOString().slice(0, 19).replace('T', ' '),
-      pickup_location: pickupDetails?.pickupLocation || 'Primary Fulfillment Center',
+      order_date: orderDate,
+      pickup_location: resolvedPickupLocation,
       billing_customer_name: firstName,
       billing_last_name: lastName,
       billing_address: shippingAddress.streetAddress,
       billing_address_2: shippingAddress.apartment || '',
       billing_city: shippingAddress.city,
-      billing_pincode: shippingAddress.postalCode,
+      billing_pincode: String(shippingAddress.postalCode || '').trim(),
       billing_state: shippingAddress.state,
       billing_country: shippingAddress.country || 'India',
-      billing_email: order.user?.email || 'customer@example.com',
-      billing_phone: shippingAddress.phone,
+      billing_email: order.user?.email || 'customer@umaenterprises.com',
+      billing_phone: sanitizePhone(shippingAddress.phone),
       shipping_is_billing: true,
       order_items: orderItems,
       payment_method: isCod ? 'COD' : 'Prepaid',
       sub_total: Number(order.total),
-      length: packageDetails?.length || 15,
-      breadth: packageDetails?.breadth || 10,
-      height: packageDetails?.height || 5,
-      weight: packageDetails?.weight || 0.5,
+      length: Math.max(1, Number(packageDetails?.length || 15)),
+      breadth: Math.max(1, Number(packageDetails?.breadth || 10)),
+      height: Math.max(1, Number(packageDetails?.height || 5)),
+      weight: Math.max(0.1, Number(packageDetails?.weight || 0.5)),
     };
-
-    if (courierCompanyId) {
-      payload.courier_id = Number(courierCompanyId);
-    }
 
     try {
       const response = await this.client.createAdhocOrder(payload);
 
+      if (!response?.shipment_id) {
+        const errorDetail =
+          response?.message ||
+          (response?.errors ? JSON.stringify(response.errors) : null) ||
+          JSON.stringify(response);
+        throw new Error(`Shiprocket did not return a shipment_id: ${errorDetail}`);
+      }
+
       return new NormalizedShipmentResult({
-        providerShipmentId: response.shipment_id,
-        providerOrderId: response.order_id,
+        providerShipmentId: String(response.shipment_id),
+        providerOrderId: response.order_id ? String(response.order_id) : null,
         status: 'SHIPMENT_CREATED',
         courierCompanyId,
         shippingCost: 0.0,
@@ -168,7 +236,7 @@ export class ShiprocketProvider extends BaseShippingProvider {
         raw: response,
       });
     } catch (err) {
-      logger.error({ err: err.message, orderId: order.id }, 'Shiprocket order creation failed');
+      logger.error({ err: err.message, orderId: order.id, orderNumber: order.orderNumber }, 'Shiprocket order creation failed');
       throw err;
     }
   }
@@ -185,9 +253,14 @@ export class ShiprocketProvider extends BaseShippingProvider {
       });
 
       const data = response?.response?.data || response;
-      const awbCode = data.awb_code;
-      if (!awbCode) {
-        throw new Error(data.error || 'No AWB assigned by Shiprocket.');
+      const awbCode = data?.awb_code;
+      if (response?.awb_assign_status === 0 || !awbCode) {
+        const assignErr =
+          data?.awb_assign_error ||
+          data?.error ||
+          response?.message ||
+          'No AWB assigned by Shiprocket.';
+        throw new Error(assignErr);
       }
 
       return new NormalizedAwbResult({
@@ -260,24 +333,25 @@ export class ShiprocketProvider extends BaseShippingProvider {
       const trackData = response?.tracking_data;
       const shipmentTrack = trackData?.shipment_track?.[0] || {};
       const activities = trackData?.shipment_track_activities || [];
+      const mappedStatus = mapShiprocketStatus(trackData?.shipment_status, shipmentTrack.current_status);
 
       const events = activities.map((act, index) => new NormalizedTrackingEvent({
-        eventCode: act['sr-status'] || 'STATUS_UPDATE',
-        status: act.status || 'IN_TRANSIT',
-        description: act.activity || act.status,
-        location: act.location,
+        eventCode: String(act['sr-status'] || 'STATUS_UPDATE'),
+        status: mapShiprocketStatus(act['sr-status'], act.status),
+        description: act.activity || act.status || 'Shipment update',
+        location: act.location || null,
         timestamp: act.date ? new Date(act.date) : new Date(),
-        externalEventId: `${params.awbCode}-EVT-${index}`,
+        externalEventId: `${params.awbCode}-EVT-${act.date || index}-${act['sr-status'] || index}`,
         raw: act,
       }));
 
       return new NormalizedTrackingResult({
         awbCode: params.awbCode,
-        currentStatus: shipmentTrack.current_status || 'IN_TRANSIT',
-        currentLocation: shipmentTrack.current_location || shipmentTrack.destination,
+        currentStatus: mappedStatus,
+        currentLocation: shipmentTrack.current_location || shipmentTrack.destination || null,
         estimatedDelivery: shipmentTrack.edd ? new Date(shipmentTrack.edd) : null,
         events,
-        isDelivered: shipmentTrack.current_status === 'DELIVERED',
+        isDelivered: mappedStatus === 'DELIVERED',
         raw: response,
       });
     } catch (err) {

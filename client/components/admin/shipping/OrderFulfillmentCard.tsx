@@ -6,6 +6,7 @@ import {
   CourierRateOption,
   checkRatesAdminApi,
   assignCourierAdminApi,
+  assignAwbAdminApi,
   generateLabelAdminApi,
   schedulePickupAdminApi,
   syncTrackingAdminApi,
@@ -43,6 +44,7 @@ export function OrderFulfillmentCard({
   const [isAssigning, setIsAssigning] = useState(false);
 
   // Action loading states
+  const [isAssigningAwb, setIsAssigningAwb] = useState(false);
   const [isGeneratingLabel, setIsGeneratingLabel] = useState(false);
   const [isSchedulingPickup, setIsSchedulingPickup] = useState(false);
   const [isSyncingTracking, setIsSyncingTracking] = useState(false);
@@ -83,6 +85,21 @@ export function OrderFulfillmentCard({
       toast.error(err.message || "Failed to assign courier");
     } finally {
       setIsAssigning(false);
+    }
+  };
+
+  // Assign AWB
+  const handleAssignAwb = async () => {
+    if (!shipping?.id) return;
+    setIsAssigningAwb(true);
+    try {
+      const res = await assignAwbAdminApi(accessToken, shipping.id);
+      toast.success(`AWB assigned: ${res.shipment?.awbNumber || "Success"}`);
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to assign AWB");
+    } finally {
+      setIsAssigningAwb(false);
     }
   };
 
@@ -224,6 +241,18 @@ export function OrderFulfillmentCard({
 
           {/* Quick Action Toolbar */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
+            {!shipping.awbCode && shipping.status !== "CANCELLED" && (
+              <button
+                onClick={handleAssignAwb}
+                disabled={isAssigningAwb}
+                type="button"
+                className="px-3.5 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 rounded-lg text-xs font-medium text-indigo-300 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <span>🏷️</span>
+                <span>{isAssigningAwb ? "Assigning AWB..." : "Assign AWB"}</span>
+              </button>
+            )}
+
             <button
               onClick={handleGenerateLabel}
               disabled={isGeneratingLabel}
@@ -270,14 +299,20 @@ export function OrderFulfillmentCard({
             <div className="space-y-2 pt-2 border-t border-white/6">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-white/40">Latest Tracking Milestones</p>
               <div className="space-y-1.5">
-                {shipping.events.slice(0, 3).map((evt, i) => (
-                  <div key={evt.id || i} className="flex items-center justify-between text-xs py-1 px-2.5 rounded bg-white/2 border border-white/4">
-                    <span className="text-white/80">{evt.description}</span>
-                    <span className="text-white/40 font-mono">
-                      {new Date(evt.occurredAt).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
-                    </span>
-                  </div>
-                ))}
+                {shipping.events.slice(0, 3).map((evt: any, i) => {
+                  const ts = evt.eventTimestamp || evt.occurredAt || evt.createdAt;
+                  const parsedDate = ts ? new Date(ts) : null;
+                  const dateLabel =
+                    parsedDate && !Number.isNaN(parsedDate.getTime())
+                      ? parsedDate.toLocaleDateString("en-IN", { month: "short", day: "numeric" })
+                      : "—";
+                  return (
+                    <div key={evt.id || i} className="flex items-center justify-between text-xs py-1 px-2.5 rounded bg-white/2 border border-white/4">
+                      <span className="text-white/80">{evt.eventDescription || evt.description || evt.eventStatus}</span>
+                      <span className="text-white/40 font-mono">{dateLabel}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

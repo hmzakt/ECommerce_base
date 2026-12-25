@@ -1,4 +1,5 @@
 import { shippingService } from '../services/shipping.service.js';
+import { logisticsService } from '../services/logistics.service.js';
 import { sendSuccess } from '../../../common/utils/response.js';
 
 export const shippingController = {
@@ -32,6 +33,18 @@ export const shippingController = {
     sendSuccess(res, {
       message: 'Shipping details updated successfully',
       data: { shipping },
+    });
+  },
+
+  /**
+   * POST /orders/webhook/shiprocket (or /shipping/webhook/shiprocket)
+   * Receive real-time tracking updates from Shiprocket webhook.
+   */
+  handleShiprocketWebhook: async (req, res) => {
+    const result = await logisticsService.processShiprocketWebhook(req.body);
+    sendSuccess(res, {
+      message: 'Shiprocket webhook processed',
+      data: result,
     });
   },
 };

@@ -17,7 +17,7 @@ const DEFAULT_SUGGESTIONS = [
   "Ceramics",
   "Linen",
   "Brass",
-  "Maison Atelier",
+  "Uma Enterprises",
 ];
 
 export function SearchBar({

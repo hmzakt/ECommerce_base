@@ -4,6 +4,7 @@ import { shipmentRepository } from '../repositories/shipment.repository.js';
 import { shippingSettingsRepository } from '../repositories/shippingSettings.repository.js';
 import { shippingProviderRepository } from '../repositories/shippingProvider.repository.js';
 import { ShippingProviderFactory } from '../providers/provider.factory.js';
+import { mapShiprocketStatus } from '../providers/shiprocket/shiprocket.provider.js';
 import { CourierSelectionService } from '../engine/courierSelection.service.js';
 import { orderRepository } from '../../orders/repositories/order.repository.js';
 import { AppError } from '../../../common/errors/AppError.js';
@@ -132,12 +133,21 @@ export const logisticsService = {
       return null;
     }
 
-    // 3. Idempotency Check: Prevent duplicate active shipments
+    // 3. Idempotency Check: Prevent duplicate active shipments when already registered with provider
     const existingActiveShipment = await shipmentRepository.findActiveByOrderId(orderId);
-    if (existingActiveShipment && existingActiveShipment.status !== 'PENDING') {
+    const hasValidExternalShipment =
+      existingActiveShipment?.externalShipmentId &&
+      existingActiveShipment.externalShipmentId !== 'undefined';
+
+    if (
+      existingActiveShipment &&
+      hasValidExternalShipment &&
+      existingActiveShipment.awbCode &&
+      !['PENDING', 'FAILED'].includes(existingActiveShipment.status)
+    ) {
       logger.info(
         { orderId, shipmentId: existingActiveShipment.id, awb: existingActiveShipment.awbCode },
-        'Active shipment already exists for order (idempotent skip)'
+        'Active shipment with AWB already exists for order (idempotent skip)'
       );
       return existingActiveShipment;
     }
@@ -231,198 +241,221 @@ export const logisticsService = {
         length: packageMetrics.length,
         breadth: packageMetrics.breadth,
         height: packageMetrics.height,
-        pickupLocation: settings.warehouseAddress?.name || 'Primary Fulfillment Center',
+        pickupLocation: settings.warehouseAddress?.name || 'Primary',
         destinationSnapshot: shippingAddress,
+        estimatedDelivery: selectedCourier.estimatedDeliveryDate,
+        selectionStrategy: settings.courierSelectionStrategy,
+        selectionReason,
+      });
+    } else {
+      shipment = await shipmentRepository.updateShipment(shipment.id, {
+        courierName: selectedCourier.courierName,
+        courierCompanyId: selectedCourier.courierCompanyId,
+        shippingCost: selectedCourier.rate,
         estimatedDelivery: selectedCourier.estimatedDeliveryDate,
         selectionStrategy: settings.courierSelectionStrategy,
         selectionReason,
       });
     }
 
-    // 8. Call Provider: Create Shipment/Order
-    let shipmentResult;
-    try {
-      shipmentResult = await provider.createShipment({
-        order,
-        shippingAddress,
-        items: order.items,
-        packageDetails: packageMetrics,
-        pickupDetails: { pickupLocation: shipment.pickupLocation },
-        isCod,
-        courierCompanyId: selectedCourier.courierCompanyId,
-      });
+    // 8. Call Provider: Create Shipment/Order (skip if already registered on provider)
+    let externalShipmentId = hasValidExternalShipment ? shipment.externalShipmentId : null;
+    if (!externalShipmentId) {
+      let shipmentResult;
+      try {
+        shipmentResult = await provider.createShipment({
+          order,
+          shippingAddress,
+          items: order.items,
+          packageDetails: packageMetrics,
+          pickupDetails: { pickupLocation: shipment.pickupLocation },
+          isCod,
+          courierCompanyId: selectedCourier.courierCompanyId,
+        });
 
-      await shipmentRepository.recordAttempt({
-        orderId,
-        shipmentId: shipment.id,
-        provider: providerCode,
-        operation: 'CREATE_SHIPMENT',
-        correlationId,
-        status: 'SUCCESS',
-        responsePayload: { externalShipmentId: shipmentResult.providerShipmentId },
-      });
-    } catch (err) {
-      await shipmentRepository.recordAttempt({
-        orderId,
-        shipmentId: shipment.id,
-        provider: providerCode,
-        operation: 'CREATE_SHIPMENT',
-        correlationId,
-        status: 'FAILED',
-        errorMessage: err.message,
-      });
-      throw err;
-    }
+        await shipmentRepository.recordAttempt({
+          orderId,
+          shipmentId: shipment.id,
+          provider: providerCode,
+          operation: 'CREATE_SHIPMENT',
+          correlationId,
+          status: 'SUCCESS',
+          responsePayload: {
+            externalShipmentId: shipmentResult.providerShipmentId,
+            externalOrderId: shipmentResult.providerOrderId,
+          },
+        });
+      } catch (err) {
+        await shipmentRepository.recordAttempt({
+          orderId,
+          shipmentId: shipment.id,
+          provider: providerCode,
+          operation: 'CREATE_SHIPMENT',
+          correlationId,
+          status: 'FAILED',
+          errorMessage: err.message,
+        });
+        throw err;
+      }
 
-    // Update shipment with external identifiers
-    shipment = await shipmentRepository.updateShipment(shipment.id, {
-      externalShipmentId: shipmentResult.providerShipmentId,
-      externalOrderId: shipmentResult.providerOrderId,
-      status: 'SHIPMENT_CREATED',
-    });
+      externalShipmentId = shipmentResult.providerShipmentId;
 
-    await shipmentRepository.recordEvent({
-      shipmentId: shipment.id,
-      eventCode: 'SHIPMENT_CREATED',
-      eventStatus: 'SHIPMENT_CREATED',
-      eventDescription: `Shipment registered with ${selectedCourier.courierName} (${providerCode}). External ID: ${shipmentResult.providerShipmentId}`,
-      eventLocation: shipment.pickupLocation,
-      eventSource: providerCode,
-      externalEventId: `${shipmentResult.providerShipmentId}-CREATED`,
-    });
-
-    // 9. Call Provider: Generate & Assign AWB
-    let awbResult;
-    try {
-      awbResult = await provider.generateAwb({
-        providerShipmentId: shipmentResult.providerShipmentId,
-        courierCompanyId: selectedCourier.courierCompanyId,
-      });
-
+      // Update shipment with external identifiers
       shipment = await shipmentRepository.updateShipment(shipment.id, {
-        awbCode: awbResult.awbCode,
-        courierName: awbResult.courierName || shipment.courierName,
-        trackingUrl: awbResult.trackingUrl,
-        status: 'AWB_ASSIGNED',
-      });
-
-      await shipmentRepository.recordAttempt({
-        orderId,
-        shipmentId: shipment.id,
-        provider: providerCode,
-        operation: 'GENERATE_AWB',
-        correlationId,
-        status: 'SUCCESS',
-        responsePayload: { awbCode: awbResult.awbCode },
+        externalShipmentId: shipmentResult.providerShipmentId,
+        externalOrderId: shipmentResult.providerOrderId,
+        status: 'SHIPMENT_CREATED',
       });
 
       await shipmentRepository.recordEvent({
         shipmentId: shipment.id,
-        eventCode: 'AWB_ASSIGNED',
-        eventStatus: 'AWB_ASSIGNED',
-        eventDescription: `AWB ${awbResult.awbCode} assigned by courier`,
+        eventCode: 'SHIPMENT_CREATED',
+        eventStatus: 'SHIPMENT_CREATED',
+        eventDescription: `Shipment registered with ${selectedCourier.courierName} (${providerCode}). External ID: ${shipmentResult.providerShipmentId}`,
+        eventLocation: shipment.pickupLocation,
         eventSource: providerCode,
-        externalEventId: `${awbResult.awbCode}-ASSIGNED`,
+        externalEventId: `${shipmentResult.providerShipmentId}-CREATED`,
       });
-    } catch (err) {
-      logger.error({ err: err.message, shipmentId: shipment.id }, 'AWB assignment failed');
-      await shipmentRepository.recordAttempt({
-        orderId,
-        shipmentId: shipment.id,
-        provider: providerCode,
-        operation: 'GENERATE_AWB',
-        correlationId,
-        status: 'FAILED',
-        errorMessage: err.message,
-      });
-      // Do not abort entirely if AWB is pending manual provider approval
     }
 
-    // 10. Call Provider: Generate Shipping Label
-    try {
-      const labelResult = await provider.generateShippingLabel({
-        providerShipmentId: shipmentResult.providerShipmentId,
-        awbCode: shipment.awbCode,
-      });
+    // 9. Call Provider: Generate & Assign AWB
+    if (!shipment.awbCode) {
+      try {
+        const awbResult = await provider.generateAwb({
+          providerShipmentId: externalShipmentId,
+          courierCompanyId: selectedCourier.courierCompanyId,
+        });
 
-      if (labelResult?.labelUrl) {
         shipment = await shipmentRepository.updateShipment(shipment.id, {
-          labelUrl: labelResult.labelUrl,
-          manifestUrl: labelResult.manifestUrl,
-          invoiceUrl: labelResult.invoiceUrl,
+          awbCode: awbResult.awbCode,
+          courierName: awbResult.courierName || shipment.courierName,
+          trackingUrl: awbResult.trackingUrl,
+          status: 'AWB_ASSIGNED',
         });
 
         await shipmentRepository.recordAttempt({
           orderId,
           shipmentId: shipment.id,
           provider: providerCode,
-          operation: 'GENERATE_LABEL',
+          operation: 'GENERATE_AWB',
           correlationId,
           status: 'SUCCESS',
-          responsePayload: { labelUrl: labelResult.labelUrl },
-        });
-      }
-    } catch (err) {
-      logger.warn({ err: err.message, shipmentId: shipment.id }, 'Non-fatal label generation failure');
-    }
-
-    // 11. Call Provider: Schedule Courier Pickup
-    try {
-      const pickupResult = await provider.requestPickup({
-        providerShipmentId: shipmentResult.providerShipmentId,
-        pickupDate: new Date(),
-      });
-
-      if (pickupResult?.pickupToken) {
-        shipment = await shipmentRepository.updateShipment(shipment.id, {
-          pickupRequestId: pickupResult.pickupToken,
-          pickupScheduledDate: pickupResult.pickupDate,
-          status: 'PICKUP_REQUESTED',
-        });
-
-        await shipmentRepository.recordAttempt({
-          orderId,
-          shipmentId: shipment.id,
-          provider: providerCode,
-          operation: 'REQUEST_PICKUP',
-          correlationId,
-          status: 'SUCCESS',
-          responsePayload: { pickupToken: pickupResult.pickupToken },
+          responsePayload: { awbCode: awbResult.awbCode },
         });
 
         await shipmentRepository.recordEvent({
           shipmentId: shipment.id,
-          eventCode: 'PICKUP_REQUESTED',
-          eventStatus: 'PICKUP_REQUESTED',
-          eventDescription: `Courier pickup scheduled (Token: ${pickupResult.pickupToken})`,
+          eventCode: 'AWB_ASSIGNED',
+          eventStatus: 'AWB_ASSIGNED',
+          eventDescription: `AWB ${awbResult.awbCode} assigned by courier`,
           eventSource: providerCode,
-          externalEventId: `${pickupResult.pickupToken}-PICKUP`,
+          externalEventId: `${awbResult.awbCode}-ASSIGNED`,
         });
+      } catch (err) {
+        logger.error({ err: err.message, shipmentId: shipment.id }, 'AWB assignment failed');
+        await shipmentRepository.recordAttempt({
+          orderId,
+          shipmentId: shipment.id,
+          provider: providerCode,
+          operation: 'GENERATE_AWB',
+          correlationId,
+          status: 'FAILED',
+          errorMessage: err.message,
+        });
+        // Do not abort entirely if AWB is pending (e.g. wallet balance or manual assignment)
       }
-    } catch (err) {
-      logger.warn({ err: err.message, shipmentId: shipment.id }, 'Non-fatal pickup request failure');
     }
 
-    // 12. Update Order status to SHIPPED and sync legacy shipping table for backward compatibility
+    // 10. Call Provider: Generate Shipping Label (requires AWB in Shiprocket)
+    if (shipment.awbCode && !shipment.labelUrl) {
+      try {
+        const labelResult = await provider.generateShippingLabel({
+          providerShipmentId: externalShipmentId,
+          awbCode: shipment.awbCode,
+        });
+
+        if (labelResult?.labelUrl) {
+          shipment = await shipmentRepository.updateShipment(shipment.id, {
+            labelUrl: labelResult.labelUrl,
+            manifestUrl: labelResult.manifestUrl,
+            invoiceUrl: labelResult.invoiceUrl,
+          });
+
+          await shipmentRepository.recordAttempt({
+            orderId,
+            shipmentId: shipment.id,
+            provider: providerCode,
+            operation: 'GENERATE_LABEL',
+            correlationId,
+            status: 'SUCCESS',
+            responsePayload: { labelUrl: labelResult.labelUrl },
+          });
+        }
+      } catch (err) {
+        logger.warn({ err: err.message, shipmentId: shipment.id }, 'Non-fatal label generation failure');
+      }
+    }
+
+    // 11. Call Provider: Schedule Courier Pickup (requires AWB in Shiprocket)
+    if (shipment.awbCode && !shipment.pickupRequestId) {
+      try {
+        const pickupResult = await provider.requestPickup({
+          providerShipmentId: externalShipmentId,
+          pickupDate: new Date(),
+        });
+
+        if (pickupResult?.pickupToken) {
+          shipment = await shipmentRepository.updateShipment(shipment.id, {
+            pickupRequestId: pickupResult.pickupToken,
+            pickupScheduledDate: pickupResult.pickupDate,
+            status: 'PICKUP_REQUESTED',
+          });
+
+          await shipmentRepository.recordAttempt({
+            orderId,
+            shipmentId: shipment.id,
+            provider: providerCode,
+            operation: 'REQUEST_PICKUP',
+            correlationId,
+            status: 'SUCCESS',
+            responsePayload: { pickupToken: pickupResult.pickupToken },
+          });
+
+          await shipmentRepository.recordEvent({
+            shipmentId: shipment.id,
+            eventCode: 'PICKUP_REQUESTED',
+            eventStatus: 'PICKUP_REQUESTED',
+            eventDescription: `Courier pickup scheduled (Token: ${pickupResult.pickupToken})`,
+            eventSource: providerCode,
+            externalEventId: `${pickupResult.pickupToken}-PICKUP`,
+          });
+        }
+      } catch (err) {
+        logger.warn({ err: err.message, shipmentId: shipment.id }, 'Non-fatal pickup request failure');
+      }
+    }
+
+    // 12. Sync legacy shipping table and Order status
+    const targetOrderStatus = shipment.awbCode ? 'SHIPPED' : 'PROCESSING';
     await prisma.shipping.upsert({
       where: { orderId: order.id },
       update: {
         trackingNumber: shipment.awbCode || shipment.externalShipmentId,
         shippingProvider: `${shipment.courierName || providerCode}`,
         estimatedDelivery: shipment.estimatedDelivery,
-        status: 'SHIPPED',
+        status: targetOrderStatus,
       },
       create: {
         orderId: order.id,
         trackingNumber: shipment.awbCode || shipment.externalShipmentId,
         shippingProvider: `${shipment.courierName || providerCode}`,
         estimatedDelivery: shipment.estimatedDelivery,
-        status: 'SHIPPED',
+        status: targetOrderStatus,
       },
     });
 
     await orderRepository.updateOrderStatus(order.id, {
-      status: 'SHIPPED',
+      status: targetOrderStatus,
     });
 
     logger.info(
@@ -469,17 +502,59 @@ export const logisticsService = {
 
     // Update shipment status if delivered or changed
     const updatePayload = {};
-    if (tracking.isDelivered && shipment.status !== 'DELIVERED') {
-      updatePayload.status = 'DELIVERED';
-      updatePayload.actualDelivery = new Date();
-      await orderRepository.updateOrderStatus(shipment.orderId, { status: 'DELIVERED' });
-    } else if (tracking.currentStatus && tracking.currentStatus !== shipment.status) {
-      // Map provider status to internal enum safely
-      const validStatuses = [
-        'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RTO_INITIATED', 'RTO_DELIVERED'
-      ];
-      if (validStatuses.includes(tracking.currentStatus)) {
-        updatePayload.status = tracking.currentStatus;
+    const validStatuses = [
+      'AWB_ASSIGNED',
+      'PICKUP_REQUESTED',
+      'PICKED_UP',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+      'DELIVERY_FAILED',
+      'RTO_INITIATED',
+      'RTO_DELIVERED',
+      'CANCELLED',
+    ];
+
+    const normalizedStatus = tracking.isDelivered
+      ? 'DELIVERED'
+      : validStatuses.includes(tracking.currentStatus)
+        ? tracking.currentStatus
+        : null;
+
+    if (normalizedStatus && normalizedStatus !== shipment.status) {
+      updatePayload.status = normalizedStatus;
+
+      if (normalizedStatus === 'DELIVERED') {
+        updatePayload.actualDelivery = new Date();
+        await orderRepository.updateOrderStatus(shipment.orderId, { status: 'DELIVERED' });
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'DELIVERED', actualDelivery: updatePayload.actualDelivery },
+        });
+      } else if (['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(normalizedStatus)) {
+        if (shipment.order?.status !== 'SHIPPED') {
+          await orderRepository.updateOrderStatus(shipment.orderId, { status: 'SHIPPED' });
+        }
+        const legacyMap = {
+          PICKED_UP: 'SHIPPED',
+          IN_TRANSIT: 'IN_TRANSIT',
+          OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+        };
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: legacyMap[normalizedStatus] || 'IN_TRANSIT' },
+        });
+      } else if (['RTO_DELIVERED'].includes(normalizedStatus)) {
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'RETURNED' },
+        });
+      } else if (['CANCELLED'].includes(normalizedStatus)) {
+        updatePayload.isActive = false;
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'FAILED' },
+        });
       }
     }
 
@@ -488,6 +563,133 @@ export const logisticsService = {
     }
 
     return shipmentRepository.findById(shipment.id);
+  },
+
+  /**
+   * Process incoming Shiprocket webhook event for real-time status updates.
+   */
+  processShiprocketWebhook: async (payload) => {
+    const awbCode = payload?.awb || payload?.awb_code;
+    if (!awbCode) {
+      logger.warn({ payload }, 'Shiprocket webhook received without AWB code');
+      return { processed: false, reason: 'missing_awb' };
+    }
+
+    const shipment = await shipmentRepository.findByAwb(String(awbCode));
+    if (!shipment) {
+      logger.warn({ awbCode }, 'Shiprocket webhook received for unknown AWB');
+      return { processed: false, reason: 'shipment_not_found' };
+    }
+
+    const mappedStatus = mapShiprocketStatus(
+      payload.shipment_status_id ?? payload.shipment_status,
+      payload.current_status
+    );
+
+    const scans = Array.isArray(payload.scans) ? payload.scans : [];
+    for (let i = 0; i < scans.length; i++) {
+      const scan = scans[i];
+      await shipmentRepository.recordEvent({
+        shipmentId: shipment.id,
+        eventCode: String(scan['sr-status'] || mappedStatus),
+        eventStatus: mapShiprocketStatus(scan['sr-status'], scan.status || scan.activity),
+        eventDescription: scan.activity || scan.status || payload.current_status || mappedStatus,
+        eventLocation: scan.location || null,
+        eventTimestamp: scan.date ? new Date(scan.date) : new Date(),
+        eventSource: 'SHIPROCKET_WEBHOOK',
+        externalEventId: `${awbCode}-WH-${scan.date || i}-${i}`,
+        rawPayload: scan,
+      });
+    }
+
+    if (scans.length === 0) {
+      await shipmentRepository.recordEvent({
+        shipmentId: shipment.id,
+        eventCode: String(payload.shipment_status_id ?? payload.shipment_status ?? mappedStatus),
+        eventStatus: mappedStatus,
+        eventDescription: payload.current_status || mappedStatus,
+        eventLocation: payload.etd || null,
+        eventTimestamp: payload.current_timestamp ? new Date(payload.current_timestamp) : new Date(),
+        eventSource: 'SHIPROCKET_WEBHOOK',
+        externalEventId: `${awbCode}-WH-${mappedStatus}-${payload.current_timestamp || Date.now()}`,
+        rawPayload: payload,
+      });
+    }
+
+    const updatePayload = {};
+    if (mappedStatus !== shipment.status) {
+      updatePayload.status = mappedStatus;
+      if (mappedStatus === 'DELIVERED') {
+        updatePayload.actualDelivery = new Date();
+        await orderRepository.updateOrderStatus(shipment.orderId, { status: 'DELIVERED' });
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'DELIVERED', actualDelivery: updatePayload.actualDelivery },
+        });
+      } else if (['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(mappedStatus)) {
+        if (shipment.order?.status !== 'SHIPPED') {
+          await orderRepository.updateOrderStatus(shipment.orderId, { status: 'SHIPPED' });
+        }
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: mappedStatus === 'PICKED_UP' ? 'SHIPPED' : mappedStatus },
+        });
+      } else if (mappedStatus === 'RTO_DELIVERED') {
+        await prisma.shipping.updateMany({
+          where: { orderId: shipment.orderId },
+          data: { status: 'RETURNED' },
+        });
+      }
+    }
+
+    if (Object.keys(updatePayload).length > 0) {
+      await shipmentRepository.updateShipment(shipment.id, updatePayload);
+    }
+
+    return { processed: true, shipmentId: shipment.id, status: mappedStatus };
+  },
+
+  /**
+   * Synchronize tracking status for all active shipments across providers.
+   * Called automatically by background workers or manually triggered by Admin.
+   */
+  syncAllActiveShipments: async () => {
+    const activeShipments = await shipmentRepository.findActiveTrackable();
+    logger.info({ count: activeShipments.length }, 'Starting automatic tracking sync for active shipments');
+
+    let updatedCount = 0;
+    const errors = [];
+
+    for (const shipment of activeShipments) {
+      try {
+        const previousStatus = shipment.status;
+        const updated = await logisticsService.syncTracking(shipment.id);
+        if (updated && updated.status !== previousStatus) {
+          updatedCount++;
+          logger.info(
+            { shipmentId: shipment.id, orderId: shipment.orderId, previousStatus, newStatus: updated.status },
+            'Shipment status updated automatically from carrier'
+          );
+        }
+      } catch (err) {
+        logger.error(
+          { shipmentId: shipment.id, orderId: shipment.orderId, err: err.message },
+          'Failed to sync tracking for active shipment'
+        );
+        errors.push({ shipmentId: shipment.id, error: err.message });
+      }
+    }
+
+    logger.info(
+      { totalChecked: activeShipments.length, updatedCount, errorCount: errors.length },
+      'Completed automatic tracking sync for active shipments'
+    );
+
+    return {
+      totalChecked: activeShipments.length,
+      updatedCount,
+      errors,
+    };
   },
 
   /**

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ShiprocketProvider } from '../../src/modules/shipping/providers/shiprocket/shiprocket.provider.js';
+import { ShiprocketProvider, mapShiprocketStatus } from '../../src/modules/shipping/providers/shiprocket/shiprocket.provider.js';
+import { ShiprocketClient } from '../../src/modules/shipping/providers/shiprocket/shiprocket.client.js';
 import { ShiprocketMock } from '../../src/modules/shipping/providers/shiprocket/shiprocket.mock.js';
 import {
   NormalizedCourierRate,
@@ -147,5 +148,100 @@ describe('Shiprocket Provider & Models Unit Tests', () => {
 
     assert.equal(cancelResult.success, true);
     assert.match(cancelResult.message, /successfully cancelled/);
+  });
+
+  it('mapShiprocketStatus maps numeric codes and text statuses to internal ShipmentStatus enum', () => {
+    assert.equal(mapShiprocketStatus(1, 'AWB Assigned'), 'AWB_ASSIGNED');
+    assert.equal(mapShiprocketStatus(3, 'Pickup Scheduled'), 'PICKUP_REQUESTED');
+    assert.equal(mapShiprocketStatus(42, 'Picked Up'), 'PICKED_UP');
+    assert.equal(mapShiprocketStatus(18, 'In Transit'), 'IN_TRANSIT');
+    assert.equal(mapShiprocketStatus(17, 'Out For Delivery'), 'OUT_FOR_DELIVERY');
+    assert.equal(mapShiprocketStatus(7, 'Delivered'), 'DELIVERED');
+    assert.equal(mapShiprocketStatus(8, 'Canceled'), 'CANCELLED');
+    assert.equal(mapShiprocketStatus(9, 'RTO Initiated'), 'RTO_INITIATED');
+    assert.equal(mapShiprocketStatus(10, 'RTO Delivered'), 'RTO_DELIVERED');
+    assert.equal(mapShiprocketStatus(undefined, 'Out For Delivery'), 'OUT_FOR_DELIVERY');
+    assert.equal(mapShiprocketStatus(undefined, 'Delivered'), 'DELIVERED');
+  });
+
+  it('ShiprocketProvider in LIVE mode formats /orders/create/adhoc payload and rejects missing shipment_id', async () => {
+    const provider = new ShiprocketProvider({
+      isMock: false,
+      email: 'api@test.com',
+      password: 'secret',
+    });
+
+    let capturedPayload = null;
+    provider.client = {
+      resolvePickupLocation: async () => 'Primary',
+      createAdhocOrder: async (payload) => {
+        capturedPayload = payload;
+        return { order_id: 16167171, shipment_id: 15289123, status: 'NEW' };
+      },
+    };
+
+    const result = await provider.createShipment({
+      order: {
+        id: 'order-1',
+        orderNumber: 'ORD-20261218-ABCD',
+        createdAt: '2026-12-18T10:30:00.000Z',
+        total: 1299,
+        user: { email: 'buyer@umaenterprises.com' },
+      },
+      shippingAddress: {
+        fullName: 'Rahul Kumar Sharma',
+        streetAddress: '12 MG Road',
+        apartment: 'Suite 4',
+        city: 'Patna',
+        state: 'Bihar',
+        postalCode: '800001',
+        country: 'India',
+        phone: '+91 98765-43210',
+      },
+      items: [{ productName: 'Brass Lamp', productSku: 'BL-01', quantity: 2, unitPrice: 649.5 }],
+      packageDetails: { weight: 0.8, length: 20, breadth: 15, height: 10 },
+      pickupDetails: { pickupLocation: 'Primary Fulfillment Center' },
+      isCod: false,
+    });
+
+    assert.equal(capturedPayload.pickup_location, 'Primary');
+    assert.equal(capturedPayload.order_date, '2026-12-18 10:30');
+    assert.equal(capturedPayload.billing_email, 'buyer@umaenterprises.com');
+    assert.equal(capturedPayload.billing_phone, '9876543210');
+    assert.equal(capturedPayload.billing_customer_name, 'Rahul');
+    assert.equal(capturedPayload.billing_last_name, 'Kumar Sharma');
+    assert.equal(result.providerShipmentId, '15289123');
+    assert.equal(result.providerOrderId, '16167171');
+
+    // Verify missing shipment_id throws instead of storing "undefined"
+    provider.client.createAdhocOrder = async () => ({ message: 'Wrong Pickup location entered' });
+    await assert.rejects(
+      () =>
+        provider.createShipment({
+          order: { id: 'order-2', orderNumber: 'ORD-FAIL', createdAt: new Date(), total: 500 },
+          shippingAddress: { fullName: 'Test', streetAddress: 'Street', city: 'City', state: 'State', postalCode: '800001', phone: '9876543210' },
+          items: [{ productName: 'Item', productSku: 'SKU', quantity: 1, unitPrice: 500 }],
+          packageDetails: { weight: 0.5, length: 10, breadth: 10, height: 5 },
+          isCod: false,
+        }),
+      /Wrong Pickup location entered/
+    );
+  });
+
+  it('ShiprocketClient uses documented /courier/generate/label and /courier/generate/pickup endpoints', async () => {
+    const client = new ShiprocketClient({ email: 'a@b.com', password: 'pw' });
+    const calls = [];
+    client._rawRequest = async (endpoint, options) => {
+      calls.push({ endpoint, body: JSON.parse(options.body) });
+      return { ok: true };
+    };
+
+    await client.generateLabel({ shipmentId: '15289123' });
+    await client.requestPickup({ shipmentId: '15289123', pickupDate: new Date('2026-12-19T10:00:00Z') });
+
+    assert.equal(calls[0].endpoint, '/courier/generate/label');
+    assert.deepEqual(calls[0].body, { shipment_id: [15289123] });
+    assert.equal(calls[1].endpoint, '/courier/generate/pickup');
+    assert.deepEqual(calls[1].body, { shipment_id: [15289123], pickup_date: ['2026-12-19'] });
   });
 });

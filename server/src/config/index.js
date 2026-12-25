@@ -60,7 +60,7 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
-  EMAIL_FROM: z.string().default('"Maison Atelier" <no-reply@maisonatelier.com>'),
+  EMAIL_FROM: z.string().default('"Uma Enterprises" <no-reply@umaenterprises.com>'),
 
   // Client URL (used in email links)
   CLIENT_URL: z.string().default('http://localhost:3001'),

@@ -9,9 +9,9 @@ import type { HomepageConfig } from "@/lib/types/homepage";
  */
 export const defaultHomepageConfig: HomepageConfig = {
   seo: {
-    title: "Maison — Premium Home Decor & Beauty",
+    title: "Uma Enterprises — Curated Home Decor, Lifestyle & Essentials",
     description:
-      "Discover curated home decor and beauty essentials. Editorial design, exceptional craftsmanship, timeless pieces for modern living.",
+      "Discover curated home decor, personal care, and lifestyle essentials from Uma Enterprises. Superior quality, dependable craftsmanship, and timeless value.",
     ogImage:
       "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=1200&q=80",
   },
@@ -61,7 +61,7 @@ export const defaultHomepageConfig: HomepageConfig = {
         {
           eyebrow: "Quality",
           title: "Craftsmanship guarantee",
-          description: "Every piece is inspected and backed by our atelier quality promise.",
+          description: "Every piece is inspected and backed by our Uma Enterprises quality promise.",
         },
       ],
     },
@@ -134,7 +134,7 @@ export const defaultHomepageConfig: HomepageConfig = {
       visible: true,
       order: 7,
       title: "Featured",
-      description: "Handpicked essentials from our atelier",
+      description: "Handpicked essentials from our curated collection",
       selection: {
         mode: "auto",
         maxProducts: 4,
@@ -185,7 +185,7 @@ export const defaultHomepageConfig: HomepageConfig = {
         },
         {
           quote:
-            "Maison has become my go-to for gifts. The packaging alone feels like an experience.",
+            "Uma Enterprises has become my go-to for home essentials and gifts. The quality and reliability are second to none.",
           author: "Priya M.",
           role: "Bangalore",
         },

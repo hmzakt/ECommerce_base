@@ -10,10 +10,13 @@ export class OutboxWorker {
   constructor(options = {}) {
     this.workerId = options.workerId || `worker-${os.hostname()}-${process.pid}-${uuidv4().slice(0, 6)}`;
     this.pollIntervalMs = options.pollIntervalMs || config.shipping.workerPollIntervalMs || 5000;
+    this.trackingSyncIntervalMs = options.trackingSyncIntervalMs || 15 * 60 * 1000; // 15 minutes
     this.batchSize = options.batchSize || 5;
     this.isRunning = false;
     this.timer = null;
+    this.trackingTimer = null;
     this.activeProcessing = false;
+    this.activeTrackingSync = false;
   }
 
   /**
@@ -22,9 +25,17 @@ export class OutboxWorker {
   start() {
     if (this.isRunning) return;
     this.isRunning = true;
-    logger.info({ workerId: this.workerId, pollIntervalMs: this.pollIntervalMs }, 'Logistics Outbox Worker started.');
+    logger.info(
+      {
+        workerId: this.workerId,
+        pollIntervalMs: this.pollIntervalMs,
+        trackingSyncIntervalMs: this.trackingSyncIntervalMs,
+      },
+      'Logistics Outbox & Tracking Worker started.'
+    );
 
     this._scheduleNext(0);
+    this._scheduleNextTrackingSync(10000); // Initial tracking sync 10s after startup
   }
 
   /**
@@ -36,11 +47,15 @@ export class OutboxWorker {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.trackingTimer) {
+      clearTimeout(this.trackingTimer);
+      this.trackingTimer = null;
+    }
 
     logger.info({ workerId: this.workerId }, 'Logistics Outbox Worker shutdown requested.');
 
-    // Wait if currently processing a batch
-    while (this.activeProcessing) {
+    // Wait if currently processing a batch or tracking sync
+    while (this.activeProcessing || this.activeTrackingSync) {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
 
@@ -50,6 +65,31 @@ export class OutboxWorker {
   _scheduleNext(delayMs = this.pollIntervalMs) {
     if (!this.isRunning) return;
     this.timer = setTimeout(() => this._poll(), delayMs);
+  }
+
+  _scheduleNextTrackingSync(delayMs = this.trackingSyncIntervalMs) {
+    if (!this.isRunning) return;
+    this.trackingTimer = setTimeout(() => this._syncTrackingLoop(), delayMs);
+  }
+
+  async _syncTrackingLoop() {
+    if (!this.isRunning) return;
+    this.activeTrackingSync = true;
+    try {
+      await logisticsService.syncAllActiveShipments();
+    } catch (err) {
+      logger.error({ err: err.message }, 'Unexpected error in background tracking synchronization loop');
+    } finally {
+      this.activeTrackingSync = false;
+      this._scheduleNextTrackingSync();
+    }
+  }
+
+  /**
+   * Trigger immediate synchronization of active shipments.
+   */
+  async syncActiveShipments() {
+    return logisticsService.syncAllActiveShipments();
   }
 
   /**

@@ -12,6 +12,7 @@ import {
   updateShippingSettingsAdminApi,
   getShippingProvidersAdminApi,
   updateShippingProviderAdminApi,
+  syncAllShipmentsAdminApi,
 } from "@/lib/api/shipping";
 import { Modal } from "@/components/ui/Modal";
 
@@ -37,6 +38,7 @@ export default function AdminShippingPage() {
   // ─── Queue State ─────────────────────────────────────────────────────────────
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [queueFilter, setQueueFilter] = useState<string>("ALL");
 
   // ─── Settings State ──────────────────────────────────────────────────────────
@@ -81,6 +83,22 @@ export default function AdminShippingPage() {
       console.error(err);
     } finally {
       setIsLoadingOrders(false);
+    }
+  };
+
+  const handleSyncAllTracking = async () => {
+    if (!accessToken) return;
+    setIsSyncingAll(true);
+    try {
+      const res = await syncAllShipmentsAdminApi(accessToken);
+      toast.success(
+        `Tracking synced! Updated ${res.updatedCount} of ${res.totalChecked} active shipments.`
+      );
+      await loadOrders();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to synchronize tracking");
+    } finally {
+      setIsSyncingAll(false);
     }
   };
 
@@ -253,21 +271,31 @@ export default function AdminShippingPage() {
             </div>
           </div>
 
-          {/* Filters */}
-          <div className="flex items-center gap-2">
-            {["ALL", "CONFIRMED", "PROCESSING", "SHIPPED"].map((f) => (
-              <button
-                key={f}
-                onClick={() => setQueueFilter(f)}
-                className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${
-                  queueFilter === f
-                    ? "bg-white/10 text-white border-white/20 font-medium"
-                    : "bg-white/3 text-white/40 border-white/6 hover:text-white"
-                }`}
-              >
-                {f}
-              </button>
-            ))}
+          {/* Filters & Bulk Sync Action */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              {["ALL", "CONFIRMED", "PROCESSING", "SHIPPED"].map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setQueueFilter(f)}
+                  className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${
+                    queueFilter === f
+                      ? "bg-white/10 text-white border-white/20 font-medium"
+                      : "bg-white/3 text-white/40 border-white/6 hover:text-white"
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={handleSyncAllTracking}
+              disabled={isSyncingAll}
+              className="inline-flex items-center gap-2 text-xs px-3.5 py-1.5 bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg transition-colors font-medium text-white disabled:opacity-50"
+            >
+              <span>{isSyncingAll ? "🔄 Syncing with Carrier..." : "🔄 Sync Live Tracking"}</span>
+            </button>
           </div>
 
           {/* Orders Table */}

@@ -67,6 +67,39 @@ export const shipmentRepository = {
   },
 
   /**
+   * Find all active trackable shipments eligible for automatic status synchronization.
+   */
+  findActiveTrackable: async (tx = prisma) => {
+    return tx.shipment.findMany({
+      where: {
+        isActive: true,
+        awbCode: { not: null },
+        status: {
+          in: [
+            'AWB_ASSIGNED',
+            'PICKUP_REQUESTED',
+            'PICKED_UP',
+            'IN_TRANSIT',
+            'OUT_FOR_DELIVERY',
+            'DELIVERY_FAILED',
+            'RTO_INITIATED',
+          ],
+        },
+      },
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+          },
+        },
+      },
+      orderBy: { updatedAt: 'asc' },
+    });
+  },
+
+  /**
    * Find shipment by AWB code.
    */
   findByAwb: async (awbCode, tx = prisma) => {

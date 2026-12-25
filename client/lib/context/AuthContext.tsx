@@ -33,7 +33,8 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const TOKEN_KEY = "maison_access_token";
+const TOKEN_KEY = "uma_access_token";
+const LEGACY_TOKEN_KEY = "maison_access_token";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -46,8 +47,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccessToken(token);
     if (token) {
       localStorage.setItem(TOKEN_KEY, token);
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
     } else {
       localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
     }
   }, []);
 
@@ -61,7 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (hydrationStarted.current) return;
     hydrationStarted.current = true;
 
-    const stored = localStorage.getItem(TOKEN_KEY);
+    const stored = localStorage.getItem(TOKEN_KEY) || localStorage.getItem(LEGACY_TOKEN_KEY);
     if (!stored) {
       setIsLoading(false);
       return;
