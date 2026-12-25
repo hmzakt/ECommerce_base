@@ -78,13 +78,11 @@ export const shipmentRepository = {
           in: [
             'AWB_ASSIGNED',
             'PICKUP_REQUESTED',
-            'PICKUP_SCHEDULED',
             'PICKED_UP',
             'IN_TRANSIT',
             'OUT_FOR_DELIVERY',
             'DELIVERY_FAILED',
             'RTO_INITIATED',
-            'RTO_IN_TRANSIT',
           ],
         },
       },

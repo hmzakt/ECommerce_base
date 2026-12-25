@@ -5,21 +5,25 @@ import { logisticsService } from '../../src/modules/shipping/services/logistics.
 import { OutboxWorker } from '../../src/modules/shipping/workers/outbox.worker.js';
 import { shipmentRepository } from '../../src/modules/shipping/repositories/shipment.repository.js';
 import { shippingSettingsRepository } from '../../src/modules/shipping/repositories/shippingSettings.repository.js';
+import { ShippingProviderFactory } from '../../src/modules/shipping/providers/provider.factory.js';
+import { ShiprocketProvider } from '../../src/modules/shipping/providers/shiprocket/shiprocket.provider.js';
 
 describe('Shipping Endpoints & Tracking Sync Unit Tests', () => {
   it('checkRates handler successfully computes quotes and normalizes courier response', async () => {
-    // Mock getSettings to avoid DB hit in unit test
+    // Mock getSettings and provider to avoid DB/network hit in unit test
     const originalGetSettings = shippingSettingsRepository.getSettings;
+    const originalGetProvider = ShippingProviderFactory.getProvider;
     shippingSettingsRepository.getSettings = async () => ({
       autoCreateShipment: false,
       defaultProviderCode: 'SHIPROCKET',
       courierSelectionStrategy: 'BALANCED',
       strategyWeights: { cost: 0.4, speed: 0.4, rating: 0.2 },
       allowedCouriers: ['all'],
-      warehouseAddress: { pincode: '122015', name: 'Hub' },
+      warehouseAddress: { pincode: '824101', name: 'Primary' },
       defaultPackageWeight: 0.5,
       defaultPackageDimensions: { length: 20, breadth: 15, height: 10 },
     });
+    ShippingProviderFactory.getProvider = () => new ShiprocketProvider({ isMock: true });
 
     try {
       const req = {
@@ -63,6 +67,7 @@ describe('Shipping Endpoints & Tracking Sync Unit Tests', () => {
       assert.ok(resultPayload.data.recommendedCourier !== undefined);
     } finally {
       shippingSettingsRepository.getSettings = originalGetSettings;
+      ShippingProviderFactory.getProvider = originalGetProvider;
     }
   });
 

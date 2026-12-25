@@ -268,6 +268,19 @@ export async function assignCourierAdminApi(
 }
 
 /**
+ * Manually assign or retry AWB for an existing shipment.
+ */
+export async function assignAwbAdminApi(
+  accessToken: string,
+  shipmentId: string
+): Promise<{ shipment: AdminShipment }> {
+  return shippingRequest(`/admin/shipping/shipments/${shipmentId}/assign-awb`, {
+    method: "POST",
+    accessToken,
+  });
+}
+
+/**
  * Generate shipping label, invoice, and manifest URLs for a shipment.
  */
 export async function generateLabelAdminApi(

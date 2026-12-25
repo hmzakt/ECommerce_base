@@ -32,6 +32,12 @@ shippingRouter.get(
   asyncHandler(shippingController.getShippingDetails)
 );
 
+// POST /orders/webhook/shiprocket (Public webhook from Shiprocket)
+shippingRouter.post(
+  '/webhook/shiprocket',
+  asyncHandler(shippingController.handleShiprocketWebhook)
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Admin Routes: Mounted at /api/v1/admin/shipping
 // Protected by authenticate + authorize(ADMIN, SUPER_ADMIN)

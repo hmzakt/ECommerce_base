@@ -225,13 +225,19 @@ export const adminShippingController = {
     }
 
     const provider = ShippingProviderFactory.getProvider(shipment.shippingProvider);
-    const awbResult = await provider.generateAwb({
-      providerShipmentId: shipment.externalShipmentId,
-      courierCompanyId: shipment.courierCompanyId,
-    });
+    let awbResult;
+    try {
+      awbResult = await provider.generateAwb({
+        providerShipmentId: shipment.externalShipmentId,
+        courierCompanyId: shipment.courierCompanyId,
+      });
+    } catch (err) {
+      throw AppError.badRequest(err.message || 'Failed to assign AWB with courier provider.', ErrorCodes.BAD_REQUEST);
+    }
 
     const updated = await shipmentRepository.updateShipment(shipment.id, {
       awbCode: awbResult.awbCode,
+      courierName: awbResult.courierName || shipment.courierName,
       trackingUrl: awbResult.trackingUrl,
       status: 'AWB_ASSIGNED',
     });
@@ -261,11 +267,30 @@ export const adminShippingController = {
       throw AppError.notFound('Shipment not found', ErrorCodes.NOT_FOUND);
     }
 
+    if (!shipment.externalShipmentId) {
+      throw AppError.badRequest('Shipment has not been registered with external provider yet.', ErrorCodes.BAD_REQUEST);
+    }
+
+    if (!shipment.awbCode) {
+      const lastAwbFailure = (shipment.attempts || []).find(
+        (a) => a.operation === 'GENERATE_AWB' && a.status === 'FAILED' && a.errorMessage
+      );
+      const reason = lastAwbFailure
+        ? `Cannot schedule pickup before an AWB is assigned. Last AWB error: ${lastAwbFailure.errorMessage}`
+        : 'Cannot schedule pickup before an AWB is assigned. Please assign an AWB first.';
+      throw AppError.badRequest(reason, ErrorCodes.BAD_REQUEST);
+    }
+
     const provider = ShippingProviderFactory.getProvider(shipment.shippingProvider);
-    const pickupResult = await provider.requestPickup({
-      providerShipmentId: shipment.externalShipmentId,
-      pickupDate: req.body?.pickupDate || new Date(),
-    });
+    let pickupResult;
+    try {
+      pickupResult = await provider.requestPickup({
+        providerShipmentId: shipment.externalShipmentId,
+        pickupDate: req.body?.pickupDate || new Date(),
+      });
+    } catch (err) {
+      throw AppError.badRequest(err.message || 'Failed to schedule pickup with courier provider.', ErrorCodes.BAD_REQUEST);
+    }
 
     const updated = await shipmentRepository.updateShipment(shipment.id, {
       pickupRequestId: pickupResult.pickupToken,
@@ -306,11 +331,26 @@ export const adminShippingController = {
     let labelUrl = shipment.labelUrl;
 
     if (!labelUrl && shipment.externalShipmentId) {
+      if (!shipment.awbCode) {
+        const lastAwbFailure = (shipment.attempts || []).find(
+          (a) => a.operation === 'GENERATE_AWB' && a.status === 'FAILED' && a.errorMessage
+        );
+        const reason = lastAwbFailure
+          ? `Cannot generate label before an AWB is assigned. Last AWB error: ${lastAwbFailure.errorMessage}`
+          : 'Cannot generate label before an AWB is assigned. Please assign an AWB first.';
+        throw AppError.badRequest(reason, ErrorCodes.BAD_REQUEST);
+      }
+
       const provider = ShippingProviderFactory.getProvider(shipment.shippingProvider);
-      const labelResult = await provider.generateShippingLabel({
-        providerShipmentId: shipment.externalShipmentId,
-        awbCode: shipment.awbCode,
-      });
+      let labelResult;
+      try {
+        labelResult = await provider.generateShippingLabel({
+          providerShipmentId: shipment.externalShipmentId,
+          awbCode: shipment.awbCode,
+        });
+      } catch (err) {
+        throw AppError.badRequest(err.message || 'Failed to generate shipping label.', ErrorCodes.BAD_REQUEST);
+      }
 
       if (labelResult.labelUrl) {
         labelUrl = labelResult.labelUrl;
