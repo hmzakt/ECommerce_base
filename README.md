@@ -1,6 +1,6 @@
 <div align="center">
 
-# CommerceCore — Production-Ready E-Commerce Business Template
+# Production-Ready E-Commerce Business Template
 
 **A turnkey, full-stack e-commerce platform built for real businesses to launch, rebrand, and scale with minimal changes.**
 
